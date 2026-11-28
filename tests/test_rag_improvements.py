@@ -29,9 +29,9 @@ class TestRAGImprovements(unittest.TestCase):
 
         self.assertIn("---", result)
         self.assertIn("title: Test Document", result)
-        self.assertIn("## Key Information", result)
-        self.assertIn("<!-- KV_START -->", result)
-        self.assertIn("<!-- KV_END -->", result)
+        # プレースホルダ文字列のダミー出力は廃止済み
+        self.assertNotIn("Placeholder (Requires VLM/LLM)", result)
+        self.assertNotIn("## Key Information", result)
 
     def test_apply_metadata_frontmatter_no_rag(self):
         options = DocumentConversionOptions(include_kv_extraction=False)

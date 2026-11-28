@@ -24,8 +24,9 @@ from .utils import (
     sanitize_log_message,
 )
 
-# Compiled regex pattern matching the docling page break placeholder.
-# First capture group retrieves the next page number.
+# Docling ページ区切りプレースホルダに一致する正規表現（第1キャプチャ群が次ページ番号）。
+# docling-core 2.108.0 の MarkdownParams(page_break_placeholder=...) は固定文字列のみをサポートし、
+# 動的なページ番号付きマーカー（<!-- PAGE_BREAK: Page N -->）を直接生成できないため、互換性維持のため継続使用する。
 PAGE_BREAK_RE = re.compile(r"#_#_DOCLING_DOC_PAGE_BREAK_\d+_(\d+)_#_#")
 
 # Configure logging

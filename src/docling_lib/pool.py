@@ -43,6 +43,14 @@ class ThreadSafeModelPool:
             options.table_format,
             options.num_threads,
             options.cuda_use_flash_attention,
+            options.document_timeout,
+            options.heading_hierarchy,
+            options.char_normalization,
+            options.ocr_engine,
+            tuple(options.ocr_lang),
+            options.table_mode,
+            options.table_cell_matching,
+            options.pipeline,
         )
 
         with self._lock:

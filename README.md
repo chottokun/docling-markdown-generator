@@ -198,8 +198,19 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--chart` / `--no-chart` | - | `False` | チャート抽出の有効化/無効化 |
 | `--code` / `--no-code` | - | `False` | コードエンリッチメントの有効化/無効化 |
 | `--num-threads` | - | `4` | CPU スレッド数 |
+| `--document-timeout` | - | `120.0` | 文書単位の変換タイムアウト秒数（0以下で無効） |
 | `--cuda-flash-attention` / `--no-cuda-flash-attention` | - | `False` | CUDA FlashAttention2 の有効化/無効化 |
 | `--artifacts-path` | - | - | ローカルモデルアーティファクトディレクトリのパス |
+| `--pipeline` | - | `standard` | 変換パイプライン種別（`standard` または `vlm`） |
+| `--heading-hierarchy` / `--no-heading-hierarchy` | - | `True` | 見出し階層（H1〜H6）自動復元の有効化/無効化 |
+| `--char-normalization` / `--no-char-normalization` | - | `False` | PDF 文字正規化の有効化/無効化（日本語ダッシュ・マイナス保持のためデフォルト `False`） |
+| `--ocr-engine` | - | `auto` | OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`） |
+| `--ocr-lang` | - | - | カンマ区切りの OCR 言語コード（例: `ja,en`） |
+| `--table-mode` | - | `accurate` | テーブル構造解析モード（`accurate` または `fast`） |
+| `--table-cell-matching` / `--no-table-cell-matching` | - | `True` | テーブルセルマッチングの有効化/無効化 |
+| `--emit-chunks` / `--no-emit-chunks` | - | `False` | `HybridChunker` による構造化チャンク（`chunks.jsonl`）出力 |
+| `--chunk-max-tokens` | - | `512` | チャンク分割時の最大トークン数 |
+| `--chunk-tokenizer` | - | - | `HybridChunker` 用 HuggingFace トークナイザ名（任意） |
 | `--math-inline-delim`| - | `auto` | インライン数式デリミタ（`auto`, `$`, `\(` 等） |
 | `--math-block-delim` | - | `auto` | ブロック数式デリミタ（`auto`, `$$`, `\[` 等） |
 | `--math-block-newline`| - | `auto` | ブロック数式内の改行制御（`auto`, `true`, `false`） |

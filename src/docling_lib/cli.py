@@ -10,14 +10,25 @@ from .config import (
     DO_FORMULA,
     DO_OCR,
     DOCLING_ARTIFACTS_PATH,
+    DOCLING_CHAR_NORMALIZATION,
+    DOCLING_CHUNK_MAX_TOKENS,
+    DOCLING_CHUNK_TOKENIZER,
     DOCLING_CUDA_FLASH_ATTENTION,
+    DOCLING_DOCUMENT_TIMEOUT,
+    DOCLING_EMIT_CHUNKS,
+    DOCLING_HEADING_HIERARCHY,
     DOCLING_INCLUDE_KV_EXTRACTION,
     DOCLING_INCLUDE_PAGE_BREAKS,
     DOCLING_MATH_BLOCK_DELIM,
     DOCLING_MATH_BLOCK_NEWLINE,
     DOCLING_MATH_INLINE_DELIM,
     DOCLING_NUM_THREADS,
+    DOCLING_OCR_ENGINE,
+    DOCLING_OCR_LANG,
+    DOCLING_PIPELINE,
+    DOCLING_TABLE_CELL_MATCHING,
     DOCLING_TABLE_FORMAT,
+    DOCLING_TABLE_MODE,
     DOCLING_VLM_API_KEY,
     DOCLING_VLM_ENABLED,
     DOCLING_VLM_ENDPOINT,
@@ -198,6 +209,12 @@ def setup_parser():
         help=f"Number of CPU threads for Docling pipeline (default: {DOCLING_NUM_THREADS}).",
     )
     parser.add_argument(
+        "--document-timeout",
+        type=float,
+        default=DOCLING_DOCUMENT_TIMEOUT,
+        help=f"Per-document conversion timeout in seconds; <= 0 disables timeout (default: {DOCLING_DOCUMENT_TIMEOUT}).",
+    )
+    parser.add_argument(
         "--cuda-flash-attention",
         dest="cuda_use_flash_attention",
         action=argparse.BooleanOptionalAction,
@@ -209,6 +226,70 @@ def setup_parser():
         type=Path,
         default=DOCLING_ARTIFACTS_PATH,
         help="Path to local Docling model artifacts directory.",
+    )
+    parser.add_argument(
+        "--heading-hierarchy",
+        dest="heading_hierarchy",
+        action=argparse.BooleanOptionalAction,
+        default=DOCLING_HEADING_HIERARCHY,
+        help="Enable/disable automatic heading hierarchy inference.",
+    )
+    parser.add_argument(
+        "--char-normalization",
+        dest="char_normalization",
+        action=argparse.BooleanOptionalAction,
+        default=DOCLING_CHAR_NORMALIZATION,
+        help="Enable/disable PDF character normalization (disable to preserve Japanese dashes/minus).",
+    )
+    parser.add_argument(
+        "--ocr-engine",
+        choices=["auto", "rapidocr", "easyocr", "tesseract"],
+        default=DOCLING_OCR_ENGINE,
+        help=f"OCR engine to use (default: '{DOCLING_OCR_ENGINE}').",
+    )
+    parser.add_argument(
+        "--ocr-lang",
+        type=str,
+        default=",".join(DOCLING_OCR_LANG),
+        help="Comma-separated OCR language codes (e.g., 'ja,en').",
+    )
+    parser.add_argument(
+        "--table-mode",
+        choices=["accurate", "fast"],
+        default=DOCLING_TABLE_MODE,
+        help=f"Table structure extraction mode (default: '{DOCLING_TABLE_MODE}').",
+    )
+    parser.add_argument(
+        "--table-cell-matching",
+        dest="table_cell_matching",
+        action=argparse.BooleanOptionalAction,
+        default=DOCLING_TABLE_CELL_MATCHING,
+        help="Enable/disable table cell matching.",
+    )
+    parser.add_argument(
+        "--emit-chunks",
+        dest="emit_chunks",
+        action=argparse.BooleanOptionalAction,
+        default=DOCLING_EMIT_CHUNKS,
+        help="Emit HybridChunker structured RAG chunks to chunks.jsonl.",
+    )
+    parser.add_argument(
+        "--chunk-max-tokens",
+        type=int,
+        default=DOCLING_CHUNK_MAX_TOKENS,
+        help=f"Max tokens per chunk when chunking (default: {DOCLING_CHUNK_MAX_TOKENS}).",
+    )
+    parser.add_argument(
+        "--chunk-tokenizer",
+        type=str,
+        default=DOCLING_CHUNK_TOKENIZER,
+        help="HuggingFace tokenizer model name for HybridChunker (optional).",
+    )
+    parser.add_argument(
+        "--pipeline",
+        choices=["standard", "vlm"],
+        default=DOCLING_PIPELINE,
+        help=f"Docling conversion pipeline ('standard' or 'vlm', default: '{DOCLING_PIPELINE}').",
     )
 
     # Math formatting options
@@ -245,6 +326,9 @@ def main(args=None):
 
     math_nl = parse_math_block_newline(parsed_args.math_block_newline)
     resolved_vlm_key = _resolve_api_key(parsed_args.vlm_api_key)
+    ocr_lang_tuple = tuple(
+        lang.strip() for lang in (parsed_args.ocr_lang or "").split(",") if lang.strip()
+    )
 
     options = DocumentConversionOptions(
         image_dir_name=parsed_args.image_dir,
@@ -265,7 +349,18 @@ def main(args=None):
         vlm_prompt=parsed_args.vlm_prompt,
         vlm_max_concurrent=parsed_args.vlm_max_concurrent,
         num_threads=parsed_args.num_threads,
+        document_timeout=parsed_args.document_timeout,
         cuda_use_flash_attention=parsed_args.cuda_use_flash_attention,
+        heading_hierarchy=parsed_args.heading_hierarchy,
+        char_normalization=parsed_args.char_normalization,
+        ocr_engine=parsed_args.ocr_engine,
+        ocr_lang=ocr_lang_tuple,
+        table_mode=parsed_args.table_mode,
+        table_cell_matching=parsed_args.table_cell_matching,
+        emit_chunks=parsed_args.emit_chunks,
+        chunk_max_tokens=parsed_args.chunk_max_tokens,
+        chunk_tokenizer=parsed_args.chunk_tokenizer,
+        pipeline=parsed_args.pipeline,
         math_inline_delim=parsed_args.math_inline_delim,
         math_block_delim=parsed_args.math_block_delim,
         math_block_newline=math_nl,

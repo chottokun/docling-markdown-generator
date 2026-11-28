@@ -1,3 +1,4 @@
+import json
 import logging
 import re
 import shutil
@@ -9,8 +10,18 @@ from typing import Any
 
 import torch
 from docling.datamodel.accelerator_options import AcceleratorDevice, AcceleratorOptions
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
+from docling.datamodel.backend_options import PdfBackendOptions
+from docling.datamodel.base_models import ConversionStatus, InputFormat
+from docling.datamodel.pipeline_options import (
+    EasyOcrOptions,
+    HeadingHierarchyOptions,
+    OcrAutoOptions,
+    PdfPipelineOptions,
+    RapidOcrOptions,
+    TableFormerMode,
+    TableStructureOptions,
+    TesseractOcrOptions,
+)
 from docling.document_converter import (
     DocumentConverter,
     EmailFormatOption,
@@ -41,14 +52,25 @@ from .config import (
     DO_OCR,
     DOCLING_ALLOW_ABSOLUTE_OUTPUT_DIR,
     DOCLING_ARTIFACTS_PATH,
+    DOCLING_CHAR_NORMALIZATION,
+    DOCLING_CHUNK_MAX_TOKENS,
+    DOCLING_CHUNK_TOKENIZER,
     DOCLING_CUDA_FLASH_ATTENTION,
+    DOCLING_DOCUMENT_TIMEOUT,
+    DOCLING_EMIT_CHUNKS,
+    DOCLING_HEADING_HIERARCHY,
     DOCLING_INCLUDE_KV_EXTRACTION,
     DOCLING_INCLUDE_PAGE_BREAKS,
     DOCLING_MATH_BLOCK_DELIM,
     DOCLING_MATH_BLOCK_NEWLINE,
     DOCLING_MATH_INLINE_DELIM,
     DOCLING_NUM_THREADS,
+    DOCLING_OCR_ENGINE,
+    DOCLING_OCR_LANG,
+    DOCLING_PIPELINE,
+    DOCLING_TABLE_CELL_MATCHING,
     DOCLING_TABLE_FORMAT,
+    DOCLING_TABLE_MODE,
     DOCLING_VLM_API_KEY,
     DOCLING_VLM_ENABLED,
     DOCLING_VLM_ENDPOINT,
@@ -177,7 +199,18 @@ class DocumentConversionOptions:
     vlm_prompt: str = DOCLING_VLM_PROMPT
     vlm_max_concurrent: int = DOCLING_VLM_MAX_CONCURRENT
     num_threads: int = DOCLING_NUM_THREADS
+    document_timeout: float | None = DOCLING_DOCUMENT_TIMEOUT
     cuda_use_flash_attention: bool = DOCLING_CUDA_FLASH_ATTENTION
+    heading_hierarchy: bool = DOCLING_HEADING_HIERARCHY
+    char_normalization: bool = DOCLING_CHAR_NORMALIZATION
+    ocr_engine: str = DOCLING_OCR_ENGINE
+    ocr_lang: tuple[str, ...] = DOCLING_OCR_LANG
+    table_mode: str = DOCLING_TABLE_MODE
+    table_cell_matching: bool = DOCLING_TABLE_CELL_MATCHING
+    emit_chunks: bool = DOCLING_EMIT_CHUNKS
+    chunk_max_tokens: int = DOCLING_CHUNK_MAX_TOKENS
+    chunk_tokenizer: str = DOCLING_CHUNK_TOKENIZER
+    pipeline: str = DOCLING_PIPELINE
     math_inline_delim: str = DOCLING_MATH_INLINE_DELIM
     math_block_delim: str = DOCLING_MATH_BLOCK_DELIM
     math_block_newline: Any = DOCLING_MATH_BLOCK_NEWLINE
@@ -205,7 +238,18 @@ class DocumentConversionOptions:
             "vlm_prompt": self.vlm_prompt,
             "vlm_max_concurrent": self.vlm_max_concurrent,
             "num_threads": self.num_threads,
+            "document_timeout": self.document_timeout,
             "cuda_use_flash_attention": self.cuda_use_flash_attention,
+            "heading_hierarchy": self.heading_hierarchy,
+            "char_normalization": self.char_normalization,
+            "ocr_engine": self.ocr_engine,
+            "ocr_lang": list(self.ocr_lang),
+            "table_mode": self.table_mode,
+            "table_cell_matching": self.table_cell_matching,
+            "emit_chunks": self.emit_chunks,
+            "chunk_max_tokens": self.chunk_max_tokens,
+            "chunk_tokenizer": self.chunk_tokenizer,
+            "pipeline": self.pipeline,
             "math_inline_delim": self.math_inline_delim,
             "math_block_delim": self.math_block_delim,
             "math_block_newline": self.math_block_newline,
@@ -223,7 +267,59 @@ class DocumentConversionOptions:
             clean_data["artifacts_path"] = Path(raw_artifacts)
         else:
             clean_data["artifacts_path"] = None
+        if "ocr_lang" in clean_data:
+            raw_ocr_lang = clean_data["ocr_lang"]
+            if isinstance(raw_ocr_lang, str):
+                clean_data["ocr_lang"] = tuple(
+                    x.strip() for x in raw_ocr_lang.split(",") if x.strip()
+                )
+            elif raw_ocr_lang is None:
+                clean_data["ocr_lang"] = ()
+            else:
+                clean_data["ocr_lang"] = tuple(
+                    str(x).strip() for x in raw_ocr_lang if str(x).strip()
+                )
         return cls(**clean_data)
+
+
+def _build_ocr_options(options: DocumentConversionOptions):
+    """設定値に応じて Docling の OCR オプションクラスを動的に生成する。"""
+    engine = (options.ocr_engine or "auto").strip().lower()
+    langs = [lang.strip() for lang in (options.ocr_lang or ()) if lang.strip()]
+    ocr_kwargs: dict[str, Any] = {"lang": langs} if langs else {}
+
+    engine_map = {
+        "auto": OcrAutoOptions,
+        "rapidocr": RapidOcrOptions,
+        "easyocr": EasyOcrOptions,
+        "tesseract": TesseractOcrOptions,
+    }
+    opt_cls = engine_map.get(engine)
+    if opt_cls is None:
+        logger.warning(
+            f"Unknown OCR engine '{sanitize_log_message(engine)}', falling back to 'auto'."
+        )
+        opt_cls = OcrAutoOptions
+    return opt_cls(**ocr_kwargs)
+
+
+def _resolve_conversion_status(
+    result: Any, input_path: Path
+) -> tuple[bool, str | None]:
+    """ConversionResult の status と errors を検査し、続行可否と Frontmatter 用ステータスを返す。"""
+    status = getattr(result, "status", None)
+    errors = getattr(result, "errors", [])
+    if status == ConversionStatus.FAILURE:
+        logger.error(
+            f"Document conversion failed for {sanitize_log_message(input_path)}: {sanitize_log_message(errors)}"
+        )
+        return False, None
+    if status == ConversionStatus.PARTIAL_SUCCESS:
+        logger.warning(
+            f"Document conversion partially succeeded for {sanitize_log_message(input_path)}: {sanitize_log_message(errors)}"
+        )
+        return True, "partial_success"
+    return True, None
 
 
 class PDFConverter:
@@ -236,9 +332,40 @@ class PDFConverter:
         options: DocumentConversionOptions | None = None,
     ):
         self.options = options or DocumentConversionOptions()
-        pipeline_options = self._configure_pipeline_options(self.options)
+        pipeline_mode = (self.options.pipeline or "standard").strip().lower()
+        if pipeline_mode == "vlm":
+            pipeline_options: Any = self._configure_vlm_pipeline_options(self.options)
+        else:
+            pipeline_options = self._configure_pipeline_options(self.options)
         format_options = self._get_format_options(pipeline_options)
         self.doc_converter = DocumentConverter(format_options=format_options)
+
+    def _configure_vlm_pipeline_options(
+        self, options: DocumentConversionOptions
+    ) -> Any:
+        """VlmPipeline（GraniteDocling 等）用の VlmPipelineOptions を構築する。"""
+        from docling.datamodel.pipeline_options import VlmPipelineOptions
+
+        vlm_options = VlmPipelineOptions()
+        if options.artifacts_path:
+            vlm_options.artifacts_path = Path(options.artifacts_path)
+
+        vlm_options.generate_picture_images = True
+        vlm_options.images_scale = options.image_scale
+        if options.document_timeout is not None and options.document_timeout > 0:
+            vlm_options.document_timeout = options.document_timeout
+        else:
+            vlm_options.document_timeout = None
+
+        acc_device = (
+            AcceleratorDevice.AUTO if is_cuda_compatible() else AcceleratorDevice.CPU
+        )
+        vlm_options.accelerator_options = AcceleratorOptions(
+            device=acc_device,
+            num_threads=options.num_threads,
+            cuda_use_flash_attention2=options.cuda_use_flash_attention,
+        )
+        return vlm_options
 
     def _configure_pipeline_options(
         self, options: DocumentConversionOptions
@@ -254,10 +381,30 @@ class PDFConverter:
         pipeline_options.do_ocr = options.do_ocr
         pipeline_options.do_chart_extraction = options.do_chart
         pipeline_options.do_code_enrichment = options.do_code
+        if options.document_timeout is not None and options.document_timeout > 0:
+            pipeline_options.document_timeout = options.document_timeout
+        else:
+            pipeline_options.document_timeout = None
 
         if options.include_page_breaks:
             pipeline_options.generate_page_images = True
             pipeline_options.generate_parsed_pages = True
+
+        pipeline_options.heading_hierarchy_options = HeadingHierarchyOptions(
+            enabled=options.heading_hierarchy
+        )
+        pipeline_options.ocr_options = _build_ocr_options(options)
+
+        table_mode_str = (options.table_mode or "accurate").strip().lower()
+        table_mode_enum = (
+            TableFormerMode.FAST
+            if table_mode_str == "fast"
+            else TableFormerMode.ACCURATE
+        )
+        pipeline_options.table_structure_options = TableStructureOptions(
+            mode=table_mode_enum,
+            do_cell_matching=options.table_cell_matching,
+        )
 
         acc_device = (
             AcceleratorDevice.AUTO if is_cuda_compatible() else AcceleratorDevice.CPU
@@ -270,23 +417,54 @@ class PDFConverter:
 
         return pipeline_options
 
-    def _get_format_options(self, pipeline_options: PdfPipelineOptions) -> dict:
+    def _get_format_options(
+        self,
+        pipeline_options: Any,
+        options: DocumentConversionOptions | None = None,
+    ) -> dict:
         """
-        Constructs the format options dictionary.
+        フォーマット別のパイプラインオプション辞書を構築する。
+        PDF/Image のみに選択されたパイプラインオプションを適用し、他形式は Docling 標準のパイプラインを使用する。
         """
+        actual_options = options or getattr(self, "options", None)
+        pipeline_mode = (
+            (actual_options.pipeline or "standard").strip().lower()
+            if actual_options
+            else "standard"
+        )
+
+        if pipeline_mode == "vlm":
+            from docling.pipeline.vlm_pipeline import VlmPipeline
+
+            pdf_opt = PdfFormatOption(
+                pipeline_cls=VlmPipeline,
+                pipeline_options=pipeline_options,
+            )
+            img_opt = ImageFormatOption(
+                pipeline_cls=VlmPipeline,
+                pipeline_options=pipeline_options,
+            )
+        else:
+            do_char_norm = actual_options.char_normalization if actual_options else False
+            pdf_backend_options = PdfBackendOptions(do_char_normalization=do_char_norm)
+            pdf_opt = PdfFormatOption(
+                pipeline_options=pipeline_options,
+                backend_options=pdf_backend_options,
+            )
+            img_opt = ImageFormatOption(pipeline_options=pipeline_options)
+
         return {
-            InputFormat.PDF: PdfFormatOption(pipeline_options=pipeline_options),
-            InputFormat.DOCX: WordFormatOption(pipeline_options=pipeline_options),
-            InputFormat.PPTX: PowerpointFormatOption(pipeline_options=pipeline_options),
-            InputFormat.XLSX: ExcelFormatOption(pipeline_options=pipeline_options),
-            InputFormat.HTML: HTMLFormatOption(pipeline_options=pipeline_options),
-            InputFormat.IMAGE: ImageFormatOption(pipeline_options=pipeline_options),
-            InputFormat.MD: MarkdownFormatOption(pipeline_options=pipeline_options),
-            InputFormat.EMAIL: EmailFormatOption(pipeline_options=pipeline_options),
-            InputFormat.EPUB: EpubFormatOption(pipeline_options=pipeline_options),
-            InputFormat.LATEX: LatexFormatOption(pipeline_options=pipeline_options),
-            InputFormat.XML_XBRL: XBRLFormatOption(pipeline_options=pipeline_options),
-            InputFormat.VTT: HTMLFormatOption(pipeline_options=pipeline_options),
+            InputFormat.PDF: pdf_opt,
+            InputFormat.IMAGE: img_opt,
+            InputFormat.DOCX: WordFormatOption(),
+            InputFormat.PPTX: PowerpointFormatOption(),
+            InputFormat.XLSX: ExcelFormatOption(),
+            InputFormat.HTML: HTMLFormatOption(),
+            InputFormat.MD: MarkdownFormatOption(),
+            InputFormat.EMAIL: EmailFormatOption(),
+            InputFormat.EPUB: EpubFormatOption(),
+            InputFormat.LATEX: LatexFormatOption(),
+            InputFormat.XML_XBRL: XBRLFormatOption(),
         }
 
     def _hash_existing_pictures(self, doc: DoclingDocument) -> set[str]:
@@ -388,12 +566,21 @@ class PDFConverter:
         try:
             # Perform conversion
             result = self.doc_converter.convert(input_path)
+            ok, conv_status = _resolve_conversion_status(result, input_path)
+            if not ok:
+                return None
             doc = result.document
 
             self._enrich_excel_pictures(doc, input_path)
 
             doc_slug = generate_doc_slug(input_path)
-            return self._save_markdown(doc, output_dir, actual_options, slug=doc_slug)
+            return self._save_markdown(
+                doc,
+                output_dir,
+                actual_options,
+                slug=doc_slug,
+                conversion_status=conv_status,
+            )
 
         except (OSError, PermissionError) as e:
             # Propagate OSError and PermissionError as per instruction
@@ -504,6 +691,29 @@ class PDFConverter:
 
         return vlm_captions
 
+    def _apply_vlm_captions_to_document(
+        self,
+        doc: DoclingDocument,
+        vlm_captions: dict[str, str],
+        options: DocumentConversionOptions,
+    ) -> None:
+        """取得した VLM キャプションを DoclingDocument の PictureItem.meta.description へ書き戻す。"""
+        if not vlm_captions or not getattr(doc, "pictures", None):
+            return
+
+        from docling_core.types.doc import DescriptionMetaField, PictureMeta
+
+        created_by = f"{options.vlm_provider}:{options.vlm_model}"
+        for pic in doc.pictures:
+            caption = vlm_captions.get(getattr(pic, "self_ref", ""))
+            if not caption:
+                continue
+            desc_field = DescriptionMetaField(text=caption, created_by=created_by)
+            if getattr(pic, "meta", None) is not None:
+                pic.meta.description = desc_field
+            else:
+                pic.meta = PictureMeta(description=desc_field)
+
     def _serialize_to_markdown(
         self,
         doc: DoclingDocument,
@@ -517,8 +727,9 @@ class PDFConverter:
         """
         actual_options = options or self.options
 
-        # 1. Prefetch VLM captions in parallel
+        # 1. Prefetch VLM captions in parallel and sync back to PictureItem.meta
         vlm_captions = self._prefetch_vlm_captions(doc, actual_options)
+        self._apply_vlm_captions_to_document(doc, vlm_captions, actual_options)
 
         # 2. Configure enhanced custom serializer
         serializer = EnhancedMarkdownSerializer(
@@ -556,12 +767,13 @@ class PDFConverter:
         doc: DoclingDocument,
         md_content: str,
         options: DocumentConversionOptions | None = None,
+        conversion_status: str | None = None,
     ) -> str:
         """
         Adds metadata as YAML frontmatter to the Markdown content if available.
         """
         actual_options = options or self.options
-        metadata = {}
+        metadata: dict[str, Any] = {}
         if doc.name:
             # Sanitize doc.name to prevent YAML frontmatter injection
             metadata["title"] = doc.name.replace("\n", " ").replace("\r", " ")
@@ -577,6 +789,9 @@ class PDFConverter:
                     f"Failed to extract page count: {sanitize_log_message(e)}"
                 )
 
+        if conversion_status:
+            metadata["conversion_status"] = conversion_status
+
         if metadata:
             import yaml  # type: ignore[import-untyped]
 
@@ -587,14 +802,11 @@ class PDFConverter:
             ).strip()
             md_content = f"---\n{yaml_frontmatter}\n---\n\n{md_content}"
 
-        # Inject Key Information section if requested
+        # プレースホルダ文字列のダミー出力は廃止。将来的な実抽出導入までは警告ログのみ記録する
         if actual_options.include_kv_extraction:
-            kv_section = "\n\n## Key Information\n<!-- KV_START -->\n"
-            # In a real implementation, this would use an LLM or specific heuristics
-            # Here we provide a placeholder as a foundation
-            kv_section += "- **Extraction Status**: Placeholder (Requires VLM/LLM)\n"
-            kv_section += "<!-- KV_END -->\n"
-            md_content = kv_section + md_content
+            logger.warning(
+                "include_kv_extraction is enabled, but placeholder output has been removed; skipping dummy Key Information section."
+            )
 
         return md_content
 
@@ -627,6 +839,7 @@ class PDFConverter:
         output_dir: Path,
         options: DocumentConversionOptions | None = None,
         slug: str | None = None,
+        conversion_status: str | None = None,
     ) -> Path:
         """
         Helper method to save the document as Markdown and images.
@@ -666,7 +879,10 @@ class PDFConverter:
 
         # 5. Metadata / Frontmatter
         md_content = self._apply_metadata_frontmatter(
-            doc=doc, md_content=md_content, options=actual_options
+            doc=doc,
+            md_content=md_content,
+            options=actual_options,
+            conversion_status=conversion_status,
         )
 
         # 6. Save images
@@ -675,7 +891,85 @@ class PDFConverter:
         # 7. Save output
         self._write_markdown_file(resolved_md_path, md_content)
 
+        # 8. Emit structured RAG chunks if requested
+        if actual_options.emit_chunks:
+            self._save_chunks(doc, output_dir, actual_options)
+
         return output_dir / md_output_name
+
+    def _save_chunks(
+        self,
+        doc: DoclingDocument,
+        output_dir: Path,
+        options: DocumentConversionOptions,
+    ) -> Path | None:
+        """HybridChunker（オフライン時等は HierarchicalChunker へフォールバック）でチャンク化し chunks.jsonl に保存する。"""
+        from docling_core.transforms.chunker.hierarchical_chunker import (
+            HierarchicalChunker,
+        )
+        from docling_core.transforms.chunker.hybrid_chunker import HybridChunker
+
+        chunk_tokenizer = (options.chunk_tokenizer or "").strip()
+        chunk_max_tokens = options.chunk_max_tokens
+
+        try:
+            active_chunker: Any
+            if chunk_tokenizer or (
+                chunk_max_tokens and chunk_max_tokens > 0 and chunk_max_tokens != 512
+            ):
+                model_name = chunk_tokenizer or "sentence-transformers/all-MiniLM-L6-v2"
+                from docling_core.transforms.chunker.tokenizer.huggingface import (
+                    HuggingFaceTokenizer,
+                )
+
+                tokenizer = HuggingFaceTokenizer.from_pretrained(
+                    model_name=model_name,
+                    max_tokens=chunk_max_tokens,
+                )
+                active_chunker = HybridChunker(tokenizer=tokenizer)
+            else:
+                active_chunker = HybridChunker()
+            chunks = list(active_chunker.chunk(dl_doc=doc))
+        except Exception as e:
+            logger.warning(
+                f"HybridChunker unavailable; falling back to HierarchicalChunker: "
+                f"{sanitize_log_message(e)}"
+            )
+            active_chunker = HierarchicalChunker()
+            chunks = list(active_chunker.chunk(dl_doc=doc))
+
+        resolved_output_dir = output_dir.resolve()
+        chunks_path = (output_dir / "chunks.jsonl").resolve()
+        if not chunks_path.is_relative_to(resolved_output_dir):
+            raise ValueError("Traversal detected in chunks output path")
+
+        with chunks_path.open("w", encoding="utf-8") as f:
+            for idx, chunk in enumerate(chunks):
+                headings = list(getattr(chunk.meta, "headings", None) or [])
+                doc_items = getattr(chunk.meta, "doc_items", None) or []
+                pages = sorted(
+                    {
+                        prov.page_no
+                        for item in doc_items
+                        for prov in (getattr(item, "prov", None) or [])
+                        if getattr(prov, "page_no", None) is not None
+                    }
+                )
+                record = {
+                    "chunk_index": idx,
+                    "text": chunk.text,
+                    "contextualized_text": active_chunker.contextualize(chunk=chunk),
+                    "headings": headings,
+                    "pages": pages,
+                }
+                f.write(json.dumps(record, ensure_ascii=False) + "\n")
+
+        try:
+            chunks_path.chmod(0o666)
+        except Exception:
+            pass
+
+        return chunks_path
 
     def _process_and_save_single_image(
         self,
@@ -760,6 +1054,9 @@ class EnhancedDoclingConverter:
         input_path = Path(input_path)
         # 1. Convert input document using docling_converter
         result = self.docling_converter.doc_converter.convert(input_path)
+        ok, conv_status = _resolve_conversion_status(result, input_path)
+        if not ok:
+            raise RuntimeError(f"Document conversion failed for {input_path}")
         doc = result.document
         self.docling_converter._enrich_excel_pictures(doc, input_path)
 
@@ -781,10 +1078,19 @@ class EnhancedDoclingConverter:
             self.docling_converter._save_images(doc, assets_dir, slug=slug)
 
         # 4. Render the document with custom image tags
-        return self._render_with_image_tags(doc, template=image_tag_template, slug=slug)
+        return self._render_with_image_tags(
+            doc,
+            template=image_tag_template,
+            slug=slug,
+            conversion_status=conv_status,
+        )
 
     def _render_with_image_tags(
-        self, doc: DoclingDocument, template: str, slug: str
+        self,
+        doc: DoclingDocument,
+        template: str,
+        slug: str,
+        conversion_status: str | None = None,
     ) -> str:
         """
         Renders the document's structure to Markdown text using CustomMarkdownPictureSerializer
@@ -809,6 +1115,7 @@ class EnhancedDoclingConverter:
             doc=doc,
             md_content=md_content,
             options=self.docling_converter.options,
+            conversion_status=conversion_status,
         )
 
         return md_content
@@ -947,20 +1254,27 @@ def process_pdf(
     try:
         actual_options = options or DocumentConversionOptions()
         with _converter_lock:
-            # Get or initialize the shared converter
+            # 共有コンバータの取得・キャッシュ登録のみロックで保護し、変換実行時の直列化を防ぐ
             shared_converter = _get_or_create_converter(actual_options)
 
-            if converter:
-                # Use explicit converter (already configured) but still use our
-                # saving logic
-                result = converter.convert(pdf_path)
-                doc = result.document
-                doc_slug = generate_doc_slug(pdf_path)
-                return shared_converter._save_markdown(
-                    doc, output_dir, actual_options, slug=doc_slug
-                )
+        if converter:
+            # Use explicit converter (already configured) but still use our
+            # saving logic
+            result = converter.convert(pdf_path)
+            ok, conv_status = _resolve_conversion_status(result, pdf_path)
+            if not ok:
+                return None
+            doc = result.document
+            doc_slug = generate_doc_slug(pdf_path)
+            return shared_converter._save_markdown(
+                doc,
+                output_dir,
+                actual_options,
+                slug=doc_slug,
+                conversion_status=conv_status,
+            )
 
-            return shared_converter.convert(pdf_path, output_dir, actual_options)
+        return shared_converter.convert(pdf_path, output_dir, actual_options)
 
     except (OSError, PermissionError) as e:
         logger.error(f"Could not create output directory: {sanitize_log_message(e)}")

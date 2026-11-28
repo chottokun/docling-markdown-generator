@@ -138,6 +138,7 @@ class TestVLMAndPageBreaks(unittest.TestCase):
         doc_serializer.serialize_captions.return_value.text = "Caption Text"
         doc_serializer.get_excluded_refs.return_value = set()
         doc_serializer.serialize_annotations.return_value.text = ""
+        doc_serializer.serialize_footnotes.return_value.text = ""
 
         doc = MagicMock(spec=DoclingDocument)
 

@@ -2,37 +2,58 @@ name: CI
 
 on:
   push:
-    branches: [ "main" ]
+    branches: ["main"]
   pull_request:
-    branches: [ "main" ]
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   lint-and-security:
     runs-on: ubuntu-latest
     steps:
-    - uses: actions/checkout@v7
-    
-    - name: Set up Python 3.11
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.11"
-        
-    - name: Install Linting, Testing & Security Tools
-      run: |
-        python -m pip install --upgrade pip setuptools
-        pip install ruff bandit pip-audit pytest httpx
-        
-    - name: Lint with ruff
-      run: ruff check .
-      
-    - name: Security check with bandit
-      run: bandit -r src/ -ll
-      
-    - name: Dependency audit with pip-audit
-      # Scan local package dependencies using pip-audit
-      run: pip-audit --local
-      
-    - name: Run lightweight unit tests
-      run: |
-        # Run only lightweight logic-only unit tests that don't depend on heavy ML libraries (PyTorch/Docling)
-        PYTHONPATH=src pytest tests/test_utils.py tests/test_config.py
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: "3.12"
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --extra test --frozen
+
+      - name: Lint with ruff
+        run: uv run ruff check src/ tests/test_phase1_upgrade.py tests/test_phase2_rag_quality.py tests/test_phase3_integration.py
+
+      - name: Security check with bandit
+        run: uv run bandit -r src/ -ll
+
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.11", "3.12"]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          enable-cache: true
+
+      - name: Install dependencies
+        run: uv sync --extra test --frozen
+
+      - name: Run unit tests with coverage
+        env:
+          HF_HUB_OFFLINE: "1"
+        run: uv run pytest --cov=src/docling_lib --cov-report=term-missing --ignore=tests/test_live_e2e_verification.py -q

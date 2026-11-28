@@ -106,9 +106,28 @@ DO_CHART = os.getenv("DOCLING_DO_CHART", "False").lower() == "true"
 DO_CODE = os.getenv("DOCLING_DO_CODE", "False").lower() == "true"
 USE_GPU = os.getenv("DOCLING_USE_GPU", "True").lower() == "true"
 DOCLING_NUM_THREADS = int(os.getenv("DOCLING_NUM_THREADS", "4"))
+DOCLING_DOCUMENT_TIMEOUT = float(os.getenv("DOCLING_DOCUMENT_TIMEOUT", "120.0"))
 DOCLING_CUDA_FLASH_ATTENTION = (
     os.getenv("DOCLING_CUDA_FLASH_ATTENTION", "False").lower() == "true"
 )
+DOCLING_HEADING_HIERARCHY = (
+    os.getenv("DOCLING_HEADING_HIERARCHY", "True").lower() == "true"
+)
+DOCLING_CHAR_NORMALIZATION = (
+    os.getenv("DOCLING_CHAR_NORMALIZATION", "False").lower() == "true"
+)
+DOCLING_OCR_ENGINE = os.getenv("DOCLING_OCR_ENGINE", "auto").strip().lower()
+DOCLING_OCR_LANG = tuple(
+    lang.strip() for lang in os.getenv("DOCLING_OCR_LANG", "").split(",") if lang.strip()
+)
+DOCLING_TABLE_MODE = os.getenv("DOCLING_TABLE_MODE", "accurate").strip().lower()
+DOCLING_TABLE_CELL_MATCHING = (
+    os.getenv("DOCLING_TABLE_CELL_MATCHING", "True").lower() == "true"
+)
+DOCLING_EMIT_CHUNKS = os.getenv("DOCLING_EMIT_CHUNKS", "False").lower() == "true"
+DOCLING_CHUNK_MAX_TOKENS = int(os.getenv("DOCLING_CHUNK_MAX_TOKENS", "512"))
+DOCLING_CHUNK_TOKENIZER = os.getenv("DOCLING_CHUNK_TOKENIZER", "")
+DOCLING_PIPELINE = os.getenv("DOCLING_PIPELINE", "standard").strip().lower()
 
 # New configurations for Ollama, Page Break and Table format
 DOCLING_TABLE_FORMAT = os.getenv("DOCLING_TABLE_FORMAT", "html")

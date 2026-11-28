@@ -49,6 +49,7 @@ def test_custom_markdown_picture_serializer_caching():
     doc_serializer = MagicMock()
     doc_serializer.serialize_captions.return_value = create_ser_result(text="")
     doc_serializer.serialize_annotations.return_value = create_ser_result(text="")
+    doc_serializer.serialize_footnotes.return_value = create_ser_result(text="")
     doc_serializer.get_excluded_refs.return_value = []
 
     # Serialize pic1
@@ -164,6 +165,7 @@ def test_custom_markdown_picture_serializer_unindexed_picture():
     doc_serializer = MagicMock()
     doc_serializer.serialize_captions.return_value = create_ser_result(text="")
     doc_serializer.serialize_annotations.return_value = create_ser_result(text="")
+    doc_serializer.serialize_footnotes.return_value = create_ser_result(text="")
     doc_serializer.get_excluded_refs.return_value = []
 
     res = serializer.serialize(

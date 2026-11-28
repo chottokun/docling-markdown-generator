@@ -11,10 +11,10 @@ version = "0.1.0"
 description = "A library to generate markdown with embedded figures from PDF files."
 license = "MIT"
 readme = "README.md"
-requires-python = ">=3.11, <3.14"
+requires-python = ">=3.11"
 dependencies = [
-    "docling>=2.97.0",
-    "docling-core>=2.80.0",
+    "docling>=2.154.0",
+    "docling-core>=2.108.0",
     "fastapi>=0.136.1",
     "uvicorn>=0.46.0",
     "PyYAML>=6.0",
@@ -35,6 +35,8 @@ test = [
     "pytest-asyncio",
     "httpx",
     "requests",
+    "ruff",
+    "bandit",
 ]
 
 [tool.ruff]

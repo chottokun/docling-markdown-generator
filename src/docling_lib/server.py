@@ -8,6 +8,7 @@ import tempfile
 import time
 from collections import defaultdict, deque
 from collections.abc import MutableMapping
+from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path
 from typing import Any
@@ -27,6 +28,7 @@ from fastapi import (
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, PlainTextResponse
 from pydantic import BaseModel
+from pydantic.fields import FieldInfo
 from starlette.concurrency import run_in_threadpool
 from starlette.datastructures import Headers
 from starlette.types import ASGIApp, Receive, Scope, Send
@@ -35,14 +37,25 @@ from .config import (
     ALLOWED_EXTENSIONS,
     API_KEY,
     CORS_ORIGINS,
+    DOCLING_CHAR_NORMALIZATION,
+    DOCLING_CHUNK_MAX_TOKENS,
+    DOCLING_CHUNK_TOKENIZER,
     DOCLING_CUDA_FLASH_ATTENTION,
+    DOCLING_DOCUMENT_TIMEOUT,
+    DOCLING_EMIT_CHUNKS,
+    DOCLING_HEADING_HIERARCHY,
     DOCLING_INCLUDE_KV_EXTRACTION,
     DOCLING_INCLUDE_PAGE_BREAKS,
     DOCLING_MATH_BLOCK_DELIM,
     DOCLING_MATH_BLOCK_NEWLINE,
     DOCLING_MATH_INLINE_DELIM,
     DOCLING_NUM_THREADS,
+    DOCLING_OCR_ENGINE,
+    DOCLING_OCR_LANG,
+    DOCLING_PIPELINE,
+    DOCLING_TABLE_CELL_MATCHING,
     DOCLING_TABLE_FORMAT,
+    DOCLING_TABLE_MODE,
     DOCLING_VLM_API_KEY,
     DOCLING_VLM_ENABLED,
     DOCLING_VLM_ENDPOINT,
@@ -236,6 +249,22 @@ class DocumentConversionRequest(BaseModel):
     math_inline_delim: str
     math_block_delim: str
     math_block_newline: Any
+    document_timeout: float = DOCLING_DOCUMENT_TIMEOUT
+    heading_hierarchy: bool = DOCLING_HEADING_HIERARCHY
+    char_normalization: bool = DOCLING_CHAR_NORMALIZATION
+    ocr_engine: str = DOCLING_OCR_ENGINE
+    ocr_lang: str = ",".join(DOCLING_OCR_LANG)
+    table_mode: str = DOCLING_TABLE_MODE
+    table_cell_matching: bool = DOCLING_TABLE_CELL_MATCHING
+    emit_chunks: bool = DOCLING_EMIT_CHUNKS
+    chunk_max_tokens: int = DOCLING_CHUNK_MAX_TOKENS
+    chunk_tokenizer: str = DOCLING_CHUNK_TOKENIZER
+    pipeline: str = DOCLING_PIPELINE
+
+
+def _unwrap_form(value: Any, default: Any) -> Any:
+    """直接関数呼び出し時に未解決の Form(FieldInfo) が渡された場合、デフォルト値へフォールバックする。"""
+    return default if isinstance(value, FieldInfo) else value
 
 
 def get_conversion_request(
@@ -249,12 +278,24 @@ def get_conversion_request(
     vlm_prompt: str = Form(DOCLING_VLM_PROMPT),
     vlm_max_concurrent: int = Form(DOCLING_VLM_MAX_CONCURRENT),
     num_threads: int = Form(DOCLING_NUM_THREADS),
+    document_timeout: float = Form(DOCLING_DOCUMENT_TIMEOUT),
     cuda_use_flash_attention: bool = Form(DOCLING_CUDA_FLASH_ATTENTION),
     math_inline_delim: str = Form(DOCLING_MATH_INLINE_DELIM),
     math_block_delim: str = Form(DOCLING_MATH_BLOCK_DELIM),
     math_block_newline: str = Form(str(DOCLING_MATH_BLOCK_NEWLINE)),
+    heading_hierarchy: bool = Form(DOCLING_HEADING_HIERARCHY),
+    char_normalization: bool = Form(DOCLING_CHAR_NORMALIZATION),
+    ocr_engine: str = Form(DOCLING_OCR_ENGINE),
+    ocr_lang: str = Form(",".join(DOCLING_OCR_LANG)),
+    table_mode: str = Form(DOCLING_TABLE_MODE),
+    table_cell_matching: bool = Form(DOCLING_TABLE_CELL_MATCHING),
+    emit_chunks: bool = Form(DOCLING_EMIT_CHUNKS),
+    chunk_max_tokens: int = Form(DOCLING_CHUNK_MAX_TOKENS),
+    chunk_tokenizer: str = Form(DOCLING_CHUNK_TOKENIZER),
+    pipeline: str = Form(DOCLING_PIPELINE),
 ) -> DocumentConversionRequest:
     resolved_nl = parse_math_block_newline(math_block_newline)
+    resolved_timeout = float(_unwrap_form(document_timeout, DOCLING_DOCUMENT_TIMEOUT))
 
     return DocumentConversionRequest(
         table_format=table_format,
@@ -268,10 +309,25 @@ def get_conversion_request(
         vlm_prompt=vlm_prompt,
         vlm_max_concurrent=vlm_max_concurrent,
         num_threads=num_threads,
+        document_timeout=resolved_timeout,
         cuda_use_flash_attention=cuda_use_flash_attention,
         math_inline_delim=math_inline_delim,
         math_block_delim=math_block_delim,
         math_block_newline=resolved_nl,
+        heading_hierarchy=bool(_unwrap_form(heading_hierarchy, DOCLING_HEADING_HIERARCHY)),
+        char_normalization=bool(
+            _unwrap_form(char_normalization, DOCLING_CHAR_NORMALIZATION)
+        ),
+        ocr_engine=str(_unwrap_form(ocr_engine, DOCLING_OCR_ENGINE)),
+        ocr_lang=str(_unwrap_form(ocr_lang, ",".join(DOCLING_OCR_LANG))),
+        table_mode=str(_unwrap_form(table_mode, DOCLING_TABLE_MODE)),
+        table_cell_matching=bool(
+            _unwrap_form(table_cell_matching, DOCLING_TABLE_CELL_MATCHING)
+        ),
+        emit_chunks=bool(_unwrap_form(emit_chunks, DOCLING_EMIT_CHUNKS)),
+        chunk_max_tokens=int(_unwrap_form(chunk_max_tokens, DOCLING_CHUNK_MAX_TOKENS)),
+        chunk_tokenizer=str(_unwrap_form(chunk_tokenizer, DOCLING_CHUNK_TOKENIZER)),
+        pipeline=str(_unwrap_form(pipeline, DOCLING_PIPELINE)),
     )
 
 
@@ -574,6 +630,9 @@ def _build_conversion_options(
     req_options: DocumentConversionRequest,
 ) -> DocumentConversionOptions:
     """Build DocumentConversionOptions from a DocumentConversionRequest."""
+    ocr_lang_tuple = tuple(
+        lang.strip() for lang in (req_options.ocr_lang or "").split(",") if lang.strip()
+    )
     return DocumentConversionOptions(
         table_format=req_options.table_format,
         include_page_breaks=req_options.include_page_breaks,
@@ -586,7 +645,18 @@ def _build_conversion_options(
         vlm_prompt=req_options.vlm_prompt,
         vlm_max_concurrent=req_options.vlm_max_concurrent,
         num_threads=req_options.num_threads,
+        document_timeout=req_options.document_timeout,
         cuda_use_flash_attention=req_options.cuda_use_flash_attention,
+        heading_hierarchy=req_options.heading_hierarchy,
+        char_normalization=req_options.char_normalization,
+        ocr_engine=req_options.ocr_engine,
+        ocr_lang=ocr_lang_tuple,
+        table_mode=req_options.table_mode,
+        table_cell_matching=req_options.table_cell_matching,
+        emit_chunks=req_options.emit_chunks,
+        chunk_max_tokens=req_options.chunk_max_tokens,
+        chunk_tokenizer=req_options.chunk_tokenizer,
+        pipeline=req_options.pipeline,
         math_inline_delim=req_options.math_inline_delim,
         math_block_delim=req_options.math_block_delim,
         math_block_newline=req_options.math_block_newline,
@@ -764,7 +834,14 @@ def create_app() -> FastAPI:
     except Exception:
         pass
 
-    new_app = FastAPI(title="Docling Markdown Conversion Server")
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        yield
+        from .converter import shutdown_process_pool
+
+        shutdown_process_pool()
+
+    new_app = FastAPI(title="Docling Markdown Conversion Server", lifespan=lifespan)
 
     # Add CORS middleware
     new_app.add_middleware(
@@ -792,12 +869,6 @@ def create_app() -> FastAPI:
 
     # Include routes
     new_app.include_router(router)
-
-    @new_app.on_event("shutdown")
-    def shutdown_event():
-        from .converter import shutdown_process_pool
-
-        shutdown_process_pool()
 
     return new_app
 
