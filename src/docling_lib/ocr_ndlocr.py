@@ -55,6 +55,17 @@ class NdlOcrModel(BaseOcrModel):
         self.scale = 3.0
         self._client = httpx.Client(timeout=self.options.timeout)
 
+    def close(self) -> None:
+        client = getattr(self, "_client", None)
+        if client is not None and not client.is_closed:
+            client.close()
+
+    def __del__(self) -> None:
+        try:
+            self.close()
+        except Exception:  # noqa: S110
+            pass
+
     @classmethod
     def get_options_type(cls) -> type[OcrOptions]:
         return NdlOcrOptions
