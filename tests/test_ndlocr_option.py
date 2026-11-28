@@ -195,3 +195,19 @@ def test_model_pool_cache_separates_ndlocr_options(monkeypatch):
     assert c_a1 is not c_b
     assert c_b is not c_c
     assert len(created) == 3
+
+
+def test_encode_image_within_limit_falls_back_to_jpeg_and_resizes():
+    from docling_lib.ocr_ndlocr import _encode_image_within_limit
+
+    img = Image.new("RGB", (600, 600))
+    px = img.load()
+    for y in range(600):
+        for x in range(600):
+            px[x, y] = ((x * 37 + y * 91) % 256, (x * 73 ^ y * 19) % 256, (x * y + 17) % 256)
+
+    data, fname, ctype, ratio = _encode_image_within_limit(img, max_bytes=30_000)
+    assert fname == "crop.jpg"
+    assert ctype == "image/jpeg"
+    assert len(data) <= 30_000
+    assert 0 < ratio < 1.0
