@@ -204,7 +204,7 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--pipeline` | - | `standard` | 変換パイプライン種別（`standard` または `vlm`） |
 | `--heading-hierarchy` / `--no-heading-hierarchy` | - | `True` | 見出し階層（H1〜H6）自動復元の有効化/無効化 |
 | `--char-normalization` / `--no-char-normalization` | - | `False` | PDF 文字正規化の有効化/無効化（日本語ダッシュ・マイナス保持のためデフォルト `False`） |
-| `--ocr-engine` | - | `auto` | OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`） |
+| `--ocr-engine` | - | `auto` | OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`） |
 | `--ocr-lang` | - | - | カンマ区切りの OCR 言語コード（例: `ja,en`） |
 | `--table-mode` | - | `accurate` | テーブル構造解析モード（`accurate` または `fast`） |
 | `--table-cell-matching` / `--no-table-cell-matching` | - | `True` | テーブルセルマッチングの有効化/無効化 |
@@ -214,6 +214,18 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--math-inline-delim`| - | `auto` | インライン数式デリミタ（`auto`, `$`, `\(` 等） |
 | `--math-block-delim` | - | `auto` | ブロック数式デリミタ（`auto`, `$$`, `\[` 等） |
 | `--math-block-newline`| - | `auto` | ブロック数式内の改行制御（`auto`, `true`, `false`） |
+
+### 日本語特化 OCR（`ndlocr` オプション）
+
+日本語の横書き文書・2段組・複数表において簡体字化けを抑えたい場合は、外部サーバーの [api-ndlocr-lite](https://github.com/chottokun/api-ndlocr-lite) を OCR エンジンとして選択できます（ベンチマーク詳細は [NDLOCR_BENCHMARK.md](docs/NDLOCR_BENCHMARK.md) を参照）。
+
+```bash
+DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
+  uv run docling_converter_cli input.pdf --ocr-engine ndlocr
+```
+
+- **使い分けの目安**: 横書き・2段組・表を含む文書は `--ocr-engine ndlocr`（Docling の `TableFormer` による表構造化と併用）が適しています。行間が広い本格的な縦書き書籍・公文書は Docling 側の読み順解析が左→右になる場合があるため、`api-ndlocr-lite` の `/v1/ocr` を直接利用することを推奨します。
+- **環境変数**: `DOCLING_NDLOCR_ENDPOINT`（既定 `http://localhost:8001/v1/ocr`）、`DOCLING_NDLOCR_TIMEOUT`（既定 `60.0`）、`DOCLING_NDLOCR_CHARACTER_INCLUSION`（異体字包摂、既定 `False`）。
 
 ---
 

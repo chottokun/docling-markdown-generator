@@ -120,6 +120,13 @@ DOCLING_OCR_ENGINE = os.getenv("DOCLING_OCR_ENGINE", "auto").strip().lower()
 DOCLING_OCR_LANG = tuple(
     lang.strip() for lang in os.getenv("DOCLING_OCR_LANG", "").split(",") if lang.strip()
 )
+DOCLING_NDLOCR_ENDPOINT = os.getenv(
+    "DOCLING_NDLOCR_ENDPOINT", "http://localhost:8001/v1/ocr"
+).strip()
+DOCLING_NDLOCR_TIMEOUT = float(os.getenv("DOCLING_NDLOCR_TIMEOUT", "60.0"))
+DOCLING_NDLOCR_CHARACTER_INCLUSION = (
+    os.getenv("DOCLING_NDLOCR_CHARACTER_INCLUSION", "False").lower() == "true"
+)
 DOCLING_TABLE_MODE = os.getenv("DOCLING_TABLE_MODE", "accurate").strip().lower()
 DOCLING_TABLE_CELL_MATCHING = (
     os.getenv("DOCLING_TABLE_CELL_MATCHING", "True").lower() == "true"

@@ -28,6 +28,9 @@ dependencies = [
 [project.scripts]
 docling_converter_cli = "docling_lib.cli:main"
 
+[project.entry-points."docling"]
+ndlocr = "docling_lib.ocr_ndlocr"
+
 [project.optional-dependencies]
 test = [
     "pytest",

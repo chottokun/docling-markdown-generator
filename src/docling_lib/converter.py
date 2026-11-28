@@ -64,6 +64,9 @@ from .config import (
     DOCLING_MATH_BLOCK_DELIM,
     DOCLING_MATH_BLOCK_NEWLINE,
     DOCLING_MATH_INLINE_DELIM,
+    DOCLING_NDLOCR_CHARACTER_INCLUSION,
+    DOCLING_NDLOCR_ENDPOINT,
+    DOCLING_NDLOCR_TIMEOUT,
     DOCLING_NUM_THREADS,
     DOCLING_OCR_ENGINE,
     DOCLING_OCR_LANG,
@@ -205,6 +208,9 @@ class DocumentConversionOptions:
     char_normalization: bool = DOCLING_CHAR_NORMALIZATION
     ocr_engine: str = DOCLING_OCR_ENGINE
     ocr_lang: tuple[str, ...] = DOCLING_OCR_LANG
+    ndlocr_endpoint: str = DOCLING_NDLOCR_ENDPOINT
+    ndlocr_timeout: float = DOCLING_NDLOCR_TIMEOUT
+    ndlocr_character_inclusion: bool = DOCLING_NDLOCR_CHARACTER_INCLUSION
     table_mode: str = DOCLING_TABLE_MODE
     table_cell_matching: bool = DOCLING_TABLE_CELL_MATCHING
     emit_chunks: bool = DOCLING_EMIT_CHUNKS
@@ -244,6 +250,9 @@ class DocumentConversionOptions:
             "char_normalization": self.char_normalization,
             "ocr_engine": self.ocr_engine,
             "ocr_lang": list(self.ocr_lang),
+            "ndlocr_endpoint": self.ndlocr_endpoint,
+            "ndlocr_timeout": self.ndlocr_timeout,
+            "ndlocr_character_inclusion": self.ndlocr_character_inclusion,
             "table_mode": self.table_mode,
             "table_cell_matching": self.table_cell_matching,
             "emit_chunks": self.emit_chunks,
@@ -282,11 +291,38 @@ class DocumentConversionOptions:
         return cls(**clean_data)
 
 
+def _ensure_ndlocr_registered() -> None:
+    """Dockerの--no-install-project環境でも動作するようNDLOCRプラグインを登録する。"""
+    from docling.models.factories import get_ocr_factory
+
+    from .ocr_ndlocr import NdlOcrModel
+
+    factory = get_ocr_factory(allow_external_plugins=True)
+    if "ndlocr" not in factory.registered_kind:
+        factory.register(
+            NdlOcrModel,
+            plugin_name="ndlocr",
+            plugin_module_name="docling_lib.ocr_ndlocr",
+        )
+
+
 def _build_ocr_options(options: DocumentConversionOptions):
     """設定値に応じて Docling の OCR オプションクラスを動的に生成する。"""
+    from .ocr_ndlocr import NdlOcrOptions
+
     engine = (options.ocr_engine or "auto").strip().lower()
     langs = [lang.strip() for lang in (options.ocr_lang or ()) if lang.strip()]
     ocr_kwargs: dict[str, Any] = {"lang": langs} if langs else {}
+
+    if engine == "ndlocr":
+        ocr_kwargs.update(
+            {
+                "endpoint": options.ndlocr_endpoint,
+                "timeout": options.ndlocr_timeout,
+                "character_inclusion": options.ndlocr_character_inclusion,
+            }
+        )
+        return NdlOcrOptions(**ocr_kwargs)
 
     engine_map = {
         "auto": OcrAutoOptions,
@@ -393,6 +429,9 @@ class PDFConverter:
         pipeline_options.heading_hierarchy_options = HeadingHierarchyOptions(
             enabled=options.heading_hierarchy
         )
+        if (options.ocr_engine or "").strip().lower() == "ndlocr":
+            _ensure_ndlocr_registered()
+            pipeline_options.allow_external_plugins = True
         pipeline_options.ocr_options = _build_ocr_options(options)
 
         table_mode_str = (options.table_mode or "accurate").strip().lower()

@@ -243,7 +243,7 @@ def setup_parser():
     )
     parser.add_argument(
         "--ocr-engine",
-        choices=["auto", "rapidocr", "easyocr", "tesseract"],
+        choices=["auto", "rapidocr", "easyocr", "tesseract", "ndlocr"],
         default=DOCLING_OCR_ENGINE,
         help=f"OCR engine to use (default: '{DOCLING_OCR_ENGINE}').",
     )
