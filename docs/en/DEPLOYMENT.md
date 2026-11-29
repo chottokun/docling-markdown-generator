@@ -31,6 +31,11 @@ All settings can be configured using environment variables or a `.env` file.
 | `DOCLING_NUM_THREADS` | `4` | CPU thread count used during processing. |
 | `DOCLING_CUDA_FLASH_ATTENTION` | `False` | Enables FlashAttention2 on supported high-end GPUs for inference speedup and VRAM savings. |
 | `DOCLING_DO_OCR` | `True` | Enables Optical Character Recognition (OCR). |
+| `DOCLING_OCR_ENGINE` | `auto` | OCR engine (`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`). |
+| `DOCLING_OCR_LANG` | *(Empty)* | Comma-separated OCR language codes (e.g., `iso:ja`). |
+| `DOCLING_NDLOCR_ENDPOINT` | `http://localhost:8001/v1/ocr` | [api-ndlocr-lite](https://github.com/chottokun/api-ndlocr-lite) endpoint URL when `DOCLING_OCR_ENGINE=ndlocr` (use `http://host.docker.internal:8001/v1/ocr` from Docker to host). |
+| `DOCLING_NDLOCR_TIMEOUT` | `60.0` | Timeout in seconds for NDLOCR API requests. |
+| `DOCLING_NDLOCR_CHARACTER_INCLUSION` | `False` | Enables NDLOCR historical-to-modern kanji normalization. |
 | `DOCLING_DO_FORMULA` | `True` | Enables formula (LaTeX) extraction and recognition. |
 | `DOCLING_DO_CHART` | `False` | Enables chart and diagram analysis. |
 | `DOCLING_DO_CODE` | `False` | Enables advanced source code block recognition. |

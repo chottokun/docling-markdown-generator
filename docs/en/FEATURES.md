@@ -56,7 +56,7 @@ Instantiating `docling.DocumentConverter` repeatedly incurs heavy model loading 
 - **Formula Extraction (LaTeX)**: Leverages `PdfPipelineOptions.do_formula_enrichment` to convert formulas into LaTeX code blocks.
 - **Flexible Image Link Formatting (`EnhancedDoclingConverter`)**: Outputs CommonMark image links (`![image](path)`) by default while supporting Obsidian tags (`![[...]]`) and direct image saving to `assets_dir`.
 - **Structured Tables**: Preserves merged table cells via HTML `<table>` elements with `colspan` and `rowspan` using `HTMLTableMarkdownSerializer`.
-- **OCR & Layout Analysis**: Supports `RapidOCR` and environment-specific OCR engines.
+- **Pluggable OCR Architecture (NDLOCR-Lite Support)**: Supports `auto`, `rapidocr`, `easyocr`, `tesseract`, and an optional Japanese-specialized `ndlocr` plugin (`NdlOcrModel`, `OcrMode.FULL_PAGE`) backed by [api-ndlocr-lite](https://github.com/chottokun/api-ndlocr-lite). Oversized images (>8MB) are automatically compressed/resized with coordinate scale compensation to prevent `413` errors, and the endpoint is server-side only for SSRF protection (see [NDLOCR_BENCHMARK.md](NDLOCR_BENCHMARK.md)).
 
 ---
 

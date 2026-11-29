@@ -224,7 +224,7 @@ DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
   uv run docling_converter_cli input.pdf --ocr-engine ndlocr
 ```
 
-- **使い分けの目安**: 横書き・2段組・表を含む文書は `--ocr-engine ndlocr`（Docling の `TableFormer` による表構造化と併用）が適しています。行間が広い本格的な縦書き書籍・公文書は Docling 側の読み順解析が左→右になる場合があるため、`api-ndlocr-lite` の `/v1/ocr` を直接利用することを推奨します。
+- **使い分けの目安**: 横書き・2段組・表・手書き混在 PDF は `--ocr-engine ndlocr`（Docling の `TableFormer` による表構造化と併用）が適しています。レシート・看板などの写真画像や広行間の縦書き書籍は、`api-ndlocr-lite` の `/v1/ocr` を直接利用することを推奨します（高解像度画像は 8MB 以下へ自動 JPEG 圧縮・縮小して送信されます）。
 - **環境変数**: `DOCLING_NDLOCR_ENDPOINT`（既定 `http://localhost:8001/v1/ocr`）、`DOCLING_NDLOCR_TIMEOUT`（既定 `60.0`）、`DOCLING_NDLOCR_CHARACTER_INCLUSION`（異体字包摂、既定 `False`）。
 
 ---
@@ -239,6 +239,7 @@ DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
 - **[Markdown 出力仕様 (MARKDOWN_SPEC.md)](docs/MARKDOWN_SPEC.md)** ([English](docs/en/MARKDOWN_SPEC.md)): YAMLフロントマター、数式・テーブル・画像リンクの構造仕様。
 - **[アーキテクチャと機能詳細 (FEATURES.md)](docs/FEATURES.md)** ([English](docs/en/FEATURES.md)): セキュリティ、並列化、VLM非同期プレフェッチの詳細解説。
 - **[GPU 加速とテスト (GPU_TESTING.md)](docs/GPU_TESTING.md)** ([English](docs/en/GPU_TESTING.md)): CUDA利用仕様、VRAM管理、自動フォールバック機構。
+- **[日本語 OCR ベンチマーク (NDLOCR_BENCHMARK.md)](docs/NDLOCR_BENCHMARK.md)** ([English](docs/en/NDLOCR_BENCHMARK.md)): `rapidocr` vs `ndlocr` の合成PDF・公開実画像30枚ベンチマーク結果と使い分け指針。
 - **[変更履歴 (CHANGELOG.md)](CHANGELOG.md)**: バージョンごとの更新履歴。
 
 ---
@@ -246,7 +247,7 @@ DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
 ## 🧪 テストと検証
 
 ```bash
-# 全テストスイートの実行（360+件）
+# 全テストスイートの実行（440+件）
 uv run pytest
 
 # 実データによる FastAPI E2E 検証
