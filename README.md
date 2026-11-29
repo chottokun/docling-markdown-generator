@@ -225,6 +225,10 @@ DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
 ```
 
 - **使い分けの目安**: 横書き・2段組・表・手書き混在 PDF は `--ocr-engine ndlocr`（Docling の `TableFormer` による表構造化と併用）が適しています。レシート・看板などの写真画像や広行間の縦書き書籍は、`api-ndlocr-lite` の `/v1/ocr` を直接利用することを推奨します（高解像度画像は 8MB 以下へ自動 JPEG 圧縮・縮小して送信されます）。
+- **Docker Compose 一括起動**: 隣接ディレクトリに `api-ndlocr-lite` を配置している場合（または `NDLOCR_CONTEXT` でパス指定）、オーバーライドファイルで一括起動できます：
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.ndlocr.yml up --build
+  ```
 - **環境変数**: `DOCLING_NDLOCR_ENDPOINT`（既定 `http://localhost:8001/v1/ocr`）、`DOCLING_NDLOCR_TIMEOUT`（既定 `60.0`）、`DOCLING_NDLOCR_CHARACTER_INCLUSION`（異体字包摂、既定 `False`）。
 
 ---
