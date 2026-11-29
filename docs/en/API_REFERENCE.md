@@ -63,6 +63,17 @@ Submits a document file along with conversion option parameters to execute the M
 | `math_inline_delim` | string | `"auto"` | Inline LaTeX math delimiter (`"auto"`, `"$"`, `"\("`, etc.) |
 | `math_block_delim` | string | `"auto"` | Block LaTeX math delimiter (`"auto"`, `"$$"`, `"\["`, etc.) |
 | `math_block_newline` | string | `"auto"` | Control inner newlines in math blocks (`"auto"`, `"true"`, `"false"`) |
+| `document_timeout` | float | `120.0` | Per-document conversion timeout in seconds (<= 0 disables) |
+| `heading_hierarchy` | boolean | `true` | Enable automatic heading hierarchy (H1–H6) |
+| `char_normalization` | boolean | `false` | Enable PDF character normalization |
+| `ocr_engine` | string | `"auto"` | OCR engine (`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`). For SSRF prevention, the `ndlocr` endpoint is configured solely via server-side `DOCLING_NDLOCR_ENDPOINT` |
+| `ocr_lang` | string | `""` | Comma-separated OCR language codes (e.g., `iso:ja`) |
+| `table_mode` | string | `"accurate"` | Table structure mode (`accurate` or `fast`) |
+| `table_cell_matching` | boolean | `true` | Enable table cell matching |
+| `emit_chunks` | boolean | `false` | Emit `HybridChunker` RAG chunks (`chunks.jsonl`) |
+| `chunk_max_tokens` | integer | `512` | Max tokens per chunk |
+| `chunk_tokenizer` | string | `""` | Optional HuggingFace tokenizer name for `HybridChunker` |
+| `pipeline` | string | `"standard"` | Conversion pipeline (`standard` or `vlm`) |
 
 ### Success Response (200 OK)
 ```json

@@ -199,10 +199,33 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--code` / `--no-code` | - | `False` | Enable/disable code enrichment |
 | `--num-threads` | - | `4` | Number of CPU threads |
 | `--cuda-flash-attention` / `--no-cuda-flash-attention` | - | `False` | Enable/disable CUDA FlashAttention2 |
+| `--document-timeout` | - | `120.0` | Per-document conversion timeout in seconds (<= 0 disables) |
 | `--artifacts-path` | - | - | Path to local model artifacts directory |
+| `--pipeline` | - | `standard` | Conversion pipeline (`standard` or `vlm`) |
+| `--heading-hierarchy` / `--no-heading-hierarchy` | - | `True` | Enable/disable automatic heading hierarchy (H1–H6) |
+| `--char-normalization` / `--no-char-normalization` | - | `False` | Enable/disable PDF character normalization |
+| `--ocr-engine` | - | `auto` | OCR engine (`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`) |
+| `--ocr-lang` | - | - | Comma-separated OCR language codes (e.g., `iso:ja`, `ja,en`) |
+| `--table-mode` | - | `accurate` | Table structure mode (`accurate` or `fast`) |
+| `--table-cell-matching` / `--no-table-cell-matching` | - | `True` | Enable/disable table cell matching |
+| `--emit-chunks` / `--no-emit-chunks` | - | `False` | Emit `HybridChunker` RAG chunks (`chunks.jsonl`) |
+| `--chunk-max-tokens` | - | `512` | Max tokens per chunk |
+| `--chunk-tokenizer` | - | - | Optional HuggingFace tokenizer name for `HybridChunker` |
 | `--math-inline-delim`| - | `auto` | Inline math delimiter (`auto`, `$`, `\(` etc.) |
 | `--math-block-delim` | - | `auto` | Block math delimiter (`auto`, `$$`, `\[` etc.) |
 | `--math-block-newline`| - | `auto` | Math block interior newline control (`auto`, `true`, `false`) |
+
+### Japanese-Specialized OCR (`ndlocr` Option)
+
+For Japanese horizontal documents, 2-column papers, multi-table PDFs, and handwritten notes, you can delegate OCR to an external [api-ndlocr-lite](https://github.com/chottokun/api-ndlocr-lite) server while keeping Docling's `TableFormer` layout/table pipeline (see [NDLOCR_BENCHMARK.md](docs/en/NDLOCR_BENCHMARK.md)).
+
+```bash
+DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
+  uv run docling_converter_cli input.pdf --ocr-engine ndlocr
+```
+
+- **Guidance**: Use `--ocr-engine ndlocr` for structured Japanese PDFs and handwritten documents (oversized images are automatically compressed/resized under 8MB). For photo-like receipts, street boards, or wide-spaced vertical books, calling `api-ndlocr-lite` (`/v1/ocr`) directly is recommended.
+- **Environment Variables**: `DOCLING_NDLOCR_ENDPOINT` (default `http://localhost:8001/v1/ocr`), `DOCLING_NDLOCR_TIMEOUT` (default `60.0`), `DOCLING_NDLOCR_CHARACTER_INCLUSION` (default `False`).
 
 ---
 
@@ -216,6 +239,7 @@ Refer to the `docs/` directory for detailed specifications and guides:
 - **[Markdown Specification (MARKDOWN_SPEC.md)](docs/en/MARKDOWN_SPEC.md)** ([日本語](docs/MARKDOWN_SPEC.md)): YAML frontmatter, formulas, tables, and image link specifications.
 - **[Architecture & Feature Details (FEATURES.md)](docs/en/FEATURES.md)** ([日本語](docs/FEATURES.md)): Security, parallel execution, and asynchronous VLM prefetching details.
 - **[GPU Acceleration & Testing (GPU_TESTING.md)](docs/en/GPU_TESTING.md)** ([日本語](docs/GPU_TESTING.md)): CUDA specifications, VRAM management, and automatic fallback mechanism.
+- **[Japanese OCR Benchmark (NDLOCR_BENCHMARK.md)](docs/en/NDLOCR_BENCHMARK.md)** ([日本語](docs/NDLOCR_BENCHMARK.md)): Synthetic PDF & 30 real-world image benchmarks comparing `rapidocr` vs `ndlocr`.
 - **[Changelog (CHANGELOG.md)](CHANGELOG.md)**: Version history and update logs.
 
 ---
@@ -223,7 +247,7 @@ Refer to the `docs/` directory for detailed specifications and guides:
 ## 🧪 Testing and Verification
 
 ```bash
-# Run full test suite (360+ tests)
+# Run full test suite (440+ tests)
 uv run pytest
 
 # Real-data FastAPI E2E verification

@@ -29,6 +29,11 @@
 | `DOCLING_NUM_THREADS` | `4` | CPU/GPU前処理等で使用される演算スレッド数。 |
 | `DOCLING_CUDA_FLASH_ATTENTION` | `False` | サポートされているハイエンドGPUでFlashAttention2を有効化（推論高速化・VRAM節約）。 |
 | `DOCLING_DO_OCR` | `True` | OCR（光学文字認識）を有効にする。 |
+| `DOCLING_OCR_ENGINE` | `auto` | 使用する OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`）。 |
+| `DOCLING_OCR_LANG` | *(空)* | カンマ区切りの OCR 言語コード（例: `iso:ja`）。 |
+| `DOCLING_NDLOCR_ENDPOINT` | `http://localhost:8001/v1/ocr` | `DOCLING_OCR_ENGINE=ndlocr` 時の [api-ndlocr-lite](https://github.com/chottokun/api-ndlocr-lite) 接続先 URL（Docker コンテナからホスト側へ接続する場合は `http://host.docker.internal:8001/v1/ocr`）。 |
+| `DOCLING_NDLOCR_TIMEOUT` | `60.0` | NDLOCR API リクエストのタイムアウト秒数。 |
+| `DOCLING_NDLOCR_CHARACTER_INCLUSION` | `False` | NDLOCR の異体字包摂（旧字体→新字体変換）の有効化。 |
 | `DOCLING_DO_FORMULA` | `True` | 数式（LaTeX）の抽出・認識を有効にする。 |
 | `DOCLING_DO_CHART` | `False` | 図表（チャート/グラフ）の抽出と解析を有効にする。 |
 | `DOCLING_DO_CODE` | `False` | ソースコードブロックの高度な認識を有効にする。 |

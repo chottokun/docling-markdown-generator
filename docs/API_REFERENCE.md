@@ -61,6 +61,17 @@ X-API-Key: your_configured_api_key
 | `math_inline_delim` | string | `"auto"` | インラインLaTeX数式デリミタ（`"auto"`, `"$"`, `"\("` 等） |
 | `math_block_delim` | string | `"auto"` | ブロックLaTeX数式デリミタ（`"auto"`, `"$$"`, `"\["` 等） |
 | `math_block_newline` | string | `"auto"` | ブロック数式内部の改行制御（`"auto"`, `"true"`, `"false"`） |
+| `document_timeout` | float | `120.0` | 文書単位の変換タイムアウト秒数（0以下で無効） |
+| `heading_hierarchy` | boolean | `true` | 見出し階層（H1〜H6）自動復元の有無 |
+| `char_normalization` | boolean | `false` | PDF 文字正規化の有無 |
+| `ocr_engine` | string | `"auto"` | OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`）。`ndlocr` 指定時の接続先は SSRF 防止のためサーバー側環境変数 `DOCLING_NDLOCR_ENDPOINT` のみで制御されます |
+| `ocr_lang` | string | `""` | カンマ区切りの OCR 言語コード（例: `iso:ja`） |
+| `table_mode` | string | `"accurate"` | テーブル構造解析モード（`accurate` または `fast`） |
+| `table_cell_matching` | boolean | `true` | テーブルセルマッチングの有無 |
+| `emit_chunks` | boolean | `false` | `HybridChunker` によるチャンク（`chunks.jsonl`）出力の有無 |
+| `chunk_max_tokens` | integer | `512` | チャンク分割時の最大トークン数 |
+| `chunk_tokenizer` | string | `""` | `HybridChunker` 用トークナイザ名（任意） |
+| `pipeline` | string | `"standard"` | 変換パイプライン種別（`standard` または `vlm`） |
 
 ### 成功時レスポンス (200 OK)
 ```json
