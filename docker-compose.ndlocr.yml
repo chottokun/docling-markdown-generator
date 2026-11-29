@@ -1,0 +1,26 @@
+services:
+  ndlocr-api:
+    build:
+      context: ${NDLOCR_CONTEXT:-../api-ndlocr-lite}
+      dockerfile: Dockerfile
+    ports:
+      - "${NDLOCR_PORT:-8001}:8000"
+    environment:
+      - PYTHONPATH=/home/appuser/app:/home/appuser/app/extern/ndlocr-lite/src
+      - DEVICE=${NDLOCR_DEVICE:-cpu}
+      - ENABLE_TCY=${NDLOCR_ENABLE_TCY:-false}
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  docling-server:
+    environment:
+      - DOCLING_OCR_ENGINE=${DOCLING_OCR_ENGINE:-ndlocr}
+      - DOCLING_NDLOCR_ENDPOINT=http://ndlocr-api:8000/v1/ocr
+      - DOCLING_NDLOCR_TIMEOUT=${DOCLING_NDLOCR_TIMEOUT:-60.0}
+    depends_on:
+      ndlocr-api:
+        condition: service_healthy

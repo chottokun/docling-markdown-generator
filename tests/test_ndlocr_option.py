@@ -211,3 +211,25 @@ def test_encode_image_within_limit_falls_back_to_jpeg_and_resizes():
     assert ctype == "image/jpeg"
     assert len(data) <= 30_000
     assert 0 < ratio < 1.0
+
+
+def test_docker_compose_ndlocr_override_schema():
+    from pathlib import Path
+
+    import yaml
+
+    base = yaml.safe_load(Path("docker-compose.yml").read_text(encoding="utf-8"))
+    override = yaml.safe_load(
+        Path("docker-compose.ndlocr.yml").read_text(encoding="utf-8")
+    )
+
+    assert "docling-server" in base["services"]
+    assert "ndlocr-api" in override["services"]
+    assert "healthcheck" in override["services"]["ndlocr-api"]
+
+    docling_ovr = override["services"]["docling-server"]
+    assert docling_ovr["depends_on"]["ndlocr-api"]["condition"] == "service_healthy"
+    assert (
+        "DOCLING_NDLOCR_ENDPOINT=http://ndlocr-api:8000/v1/ocr"
+        in docling_ovr["environment"]
+    )

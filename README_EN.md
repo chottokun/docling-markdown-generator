@@ -225,6 +225,10 @@ DOCLING_NDLOCR_ENDPOINT=http://localhost:8001/v1/ocr \
 ```
 
 - **Guidance**: Use `--ocr-engine ndlocr` for structured Japanese PDFs and handwritten documents (oversized images are automatically compressed/resized under 8MB). For photo-like receipts, street boards, or wide-spaced vertical books, calling `api-ndlocr-lite` (`/v1/ocr`) directly is recommended.
+- **Docker Compose Integration**: If `api-ndlocr-lite` is cloned in a sibling directory (or set via `NDLOCR_CONTEXT`), start both containers together using the override file:
+  ```bash
+  docker compose -f docker-compose.yml -f docker-compose.ndlocr.yml up --build
+  ```
 - **Environment Variables**: `DOCLING_NDLOCR_ENDPOINT` (default `http://localhost:8001/v1/ocr`), `DOCLING_NDLOCR_TIMEOUT` (default `60.0`), `DOCLING_NDLOCR_CHARACTER_INCLUSION` (default `False`).
 
 ---
