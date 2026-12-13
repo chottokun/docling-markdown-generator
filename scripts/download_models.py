@@ -18,6 +18,12 @@ Usage:
     # Download only specific models
     uv run python scripts/download_models.py -m layout tableformer rapidocr
 
+    # VLMデフォルトモデル（Granite Docling V2 500M）をダウンロードする場合
+    uv run python scripts/download_models.py --profile vlm
+
+    # HybridChunker 用トークナイザも併せてキャッシュする場合
+    uv run python scripts/download_models.py --chunk-tokenizer sentence-transformers/all-MiniLM-L6-v2
+
     # Verify offline operation using cached models
     uv run python scripts/download_models.py --verify-offline
 """
@@ -44,15 +50,19 @@ MODEL_CHOICES = [
     "tableformer_v2",
     "code_formula",
     "picture_classifier",
+    "form_field_classifier",
     "rapidocr",
     "easyocr",
     "nemotron_ocr",
     "granite_chart_extraction",
+    "granite_chart_extraction_v3_3",
     "granite_chart_extraction_v4",
     "smolvlm",
     "granitedocling",
     "granitedocling_mlx",
     "granitedocling_2stage",
+    "granite_docling_v2_500m",
+    "granite_docling_v2_2b",
     "smoldocling",
     "smoldocling_mlx",
     "granite_vision",
@@ -74,6 +84,9 @@ PROFILES = {
         "tableformer",
         "picture_classifier",
     ],
+    "vlm": [
+        "granite_docling_v2_500m",
+    ],
     "ocr": [
         "rapidocr",
         "easyocr",
@@ -81,6 +94,7 @@ PROFILES = {
     ],
     "chart": [
         "granite_chart_extraction",
+        "granite_chart_extraction_v3_3",
         "granite_chart_extraction_v4",
     ],
     "formula": [
@@ -125,6 +139,7 @@ def download_selected_models(
     selected_models: Sequence[str],
     force: bool = False,
     progress: bool = True,
+    chunk_tokenizer: str | None = None,
 ) -> Path:
     """
     Downloads the selected Docling models into the specified output directory.
@@ -159,14 +174,18 @@ def download_selected_models(
         "with_tableformer_v2": "tableformer_v2" in selected_models,
         "with_code_formula": "code_formula" in selected_models,
         "with_picture_classifier": "picture_classifier" in selected_models,
+        "with_form_field_classifier": "form_field_classifier" in selected_models,
         "with_smolvlm": "smolvlm" in selected_models,
         "with_granitedocling": "granitedocling" in selected_models,
         "with_granitedocling_mlx": "granitedocling_mlx" in selected_models,
         "with_granitedocling_2stage": "granitedocling_2stage" in selected_models,
+        "with_granite_docling_v2_500m": "granite_docling_v2_500m" in selected_models,
+        "with_granite_docling_v2_2b": "granite_docling_v2_2b" in selected_models,
         "with_smoldocling": "smoldocling" in selected_models,
         "with_smoldocling_mlx": "smoldocling_mlx" in selected_models,
         "with_granite_vision": "granite_vision" in selected_models,
         "with_granite_chart_extraction": "granite_chart_extraction" in selected_models,
+        "with_granite_chart_extraction_v3_3": "granite_chart_extraction_v3_3" in selected_models,
         "with_granite_chart_extraction_v4": "granite_chart_extraction_v4" in selected_models,
         "with_rapidocr": "rapidocr" in selected_models,
         "with_easyocr": with_easyocr,
@@ -174,6 +193,16 @@ def download_selected_models(
     }
 
     result_path = download_models(**kwargs)
+
+    # HybridChunker 用トークナイザが指定されている場合は artifacts ディレクトリへ事前キャッシュする
+    tokenizer_repo = (chunk_tokenizer or "").strip()
+    if tokenizer_repo:
+        from docling_core.transforms.chunker.tokenizer.huggingface import (
+            download_tokenizer,
+        )
+
+        logger.info(f"Downloading chunk tokenizer '{tokenizer_repo}' to: {output_dir}")
+        download_tokenizer(repo_id=tokenizer_repo, output_dir=output_dir)
 
     size, count = get_dir_size(output_dir)
     logger.info("=" * 60)
@@ -274,6 +303,15 @@ def parse_args(args: list[str] | None = None) -> argparse.Namespace:
         action="store_true",
         help="Verify that models can be initialized completely offline without network access.",
     )
+    parser.add_argument(
+        "--chunk-tokenizer",
+        type=str,
+        default=None,
+        help=(
+            "Pre-download a HuggingFace tokenizer for HybridChunker into output_dir "
+            "(e.g., sentence-transformers/all-MiniLM-L6-v2)."
+        ),
+    )
 
     return parser.parse_args(args)
 
@@ -304,6 +342,7 @@ def main():
             selected_models=selected_models,
             force=args.force,
             progress=not args.quiet,
+            chunk_tokenizer=args.chunk_tokenizer,
         )
     except Exception as e:
         logger.error(f"Failed to download models: {e}", exc_info=True)

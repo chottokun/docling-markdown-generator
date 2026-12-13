@@ -293,3 +293,85 @@ def test_options_from_dict_ocr_lang_normalization():
 
     opts_list = converter.DocumentConversionOptions.from_dict({"ocr_lang": ["ja", "en"]})
     assert opts_list.ocr_lang == ("ja", "en")
+
+
+def test_chunks_uses_artifacts_path_for_hf_tokenizer(tmp_path):
+    """artifacts_path 設定時に HuggingFaceTokenizer.from_pretrained へ artifacts_path が渡されることを検証する。"""
+    doc = DoclingDocument(name="artifacts_chunk_doc")
+    doc.add_heading(text="ローカルキャッシュ章", level=1)
+    doc.add_text(label="text", text="artifacts_path からトークナイザを読み込む。")
+
+    artifacts_dir = tmp_path / "models"
+    artifacts_dir.mkdir()
+    out_dir = tmp_path / "out"
+    out_dir.mkdir()
+
+    pdf_conv = converter.PDFConverter.__new__(converter.PDFConverter)
+    opts = converter.DocumentConversionOptions(
+        emit_chunks=True,
+        artifacts_path=str(artifacts_dir),
+        allow_absolute_output_dir=True,
+    )
+
+    mock_chunk = type("Chunk", (), {"text": "チャンク本文", "meta": type("Meta", (), {"headings": ["ローカルキャッシュ章"], "doc_items": []})()})()
+    mock_chunker_instance = type(
+        "MockHybridChunker",
+        (),
+        {
+            "chunk": lambda self, dl_doc: [mock_chunk],
+            "contextualize": lambda self, chunk: chunk.text,
+        },
+    )()
+
+    with (
+        patch(
+            "docling_core.transforms.chunker.tokenizer.huggingface.HuggingFaceTokenizer.from_pretrained",
+            return_value="mock-tokenizer",
+        ) as mock_from_pretrained,
+        patch(
+            "docling_core.transforms.chunker.hybrid_chunker.HybridChunker",
+            return_value=mock_chunker_instance,
+        ) as mock_hybrid_cls,
+    ):
+        chunks_path = pdf_conv._save_chunks(doc, out_dir, opts)
+
+    mock_from_pretrained.assert_called_once_with(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        max_tokens=512,
+        artifacts_path=str(artifacts_dir),
+    )
+    mock_hybrid_cls.assert_called_once_with(tokenizer="mock-tokenizer")
+    assert chunks_path is not None and chunks_path.exists()
+    assert "チャンク本文" in chunks_path.read_text(encoding="utf-8")
+
+
+def test_chunks_artifacts_path_runtime_error_fallback(tmp_path, caplog):
+    """artifacts_path 設定時に RuntimeError が発生しても HierarchicalChunker へフォールバックすることを検証する。"""
+    doc = DoclingDocument(name="artifacts_err_doc")
+    doc.add_heading(text="フォールバック章", level=1)
+    doc.add_text(label="text", text="破損トークナイザ時はフォールバックする。")
+
+    pdf_conv = converter.PDFConverter.__new__(converter.PDFConverter)
+    opts = converter.DocumentConversionOptions(
+        emit_chunks=True,
+        artifacts_path=str(tmp_path / "broken_models"),
+        chunk_max_tokens=0,
+        allow_absolute_output_dir=True,
+    )
+
+    with patch(
+        "docling_core.transforms.chunker.tokenizer.huggingface.HuggingFaceTokenizer.from_pretrained",
+        side_effect=RuntimeError("corrupted tokenizer artifacts"),
+    ) as mock_from_pretrained:
+        with caplog.at_level(logging.WARNING):
+            chunks_path = pdf_conv._save_chunks(doc, tmp_path, opts)
+
+    # chunk_max_tokens=0 の場合は自動解決のため max_tokens=None が渡される
+    mock_from_pretrained.assert_called_once_with(
+        model_name="sentence-transformers/all-MiniLM-L6-v2",
+        max_tokens=None,
+        artifacts_path=str(tmp_path / "broken_models"),
+    )
+    assert chunks_path is not None and chunks_path.exists()
+    assert "破損トークナイザ時はフォールバックする。" in chunks_path.read_text(encoding="utf-8")
+    assert "falling back to HierarchicalChunker" in caplog.text

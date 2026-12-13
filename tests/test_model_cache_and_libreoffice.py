@@ -9,6 +9,8 @@ from docling_lib.converter import (
     is_libreoffice_available,
 )
 from scripts.download_models import (
+    MODEL_CHOICES,
+    PROFILES,
     download_selected_models,
     format_bytes,
     get_dir_size,
@@ -83,13 +85,85 @@ def test_download_selected_models(mock_download_models):
         assert kwargs["with_layout"] is True
         assert kwargs["with_rapidocr"] is True
         assert kwargs["with_tableformer"] is False
+        assert kwargs["with_form_field_classifier"] is False
+        assert kwargs["with_granite_docling_v2_500m"] is False
+        assert kwargs["with_granite_docling_v2_2b"] is False
+        assert kwargs["with_granite_chart_extraction_v3_3"] is False
         assert kwargs["force"] is True
 
 
+def test_model_choices_and_vlm_profile_include_v2():
+    """Docling v2.158.0 で追加されたモデル選択と VLM プロファイルが定義されていることを検証する。"""
+    for model_id in (
+        "form_field_classifier",
+        "granite_chart_extraction_v3_3",
+        "granite_docling_v2_500m",
+        "granite_docling_v2_2b",
+    ):
+        assert model_id in MODEL_CHOICES
+    assert PROFILES["vlm"] == ["granite_docling_v2_500m"]
+    assert "granite_chart_extraction_v3_3" in PROFILES["chart"]
+
+
+@patch("docling_core.transforms.chunker.tokenizer.huggingface.download_tokenizer")
+@patch("docling.utils.model_downloader.download_models")
+def test_download_selected_models_v2_and_chunk_tokenizer(
+    mock_download_models,
+    mock_download_tokenizer,
+):
+    """V2 VLM・フォーム分類器・chunk_tokenizer が適切に転送されることを検証する。"""
+    mock_download_models.return_value = Path("/tmp/mock_models")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        out_dir = Path(tmpdir) / "models"
+        download_selected_models(
+            output_dir=out_dir,
+            selected_models=[
+                "granite_docling_v2_500m",
+                "granite_docling_v2_2b",
+                "form_field_classifier",
+                "granite_chart_extraction_v3_3",
+            ],
+            chunk_tokenizer="  sentence-transformers/all-MiniLM-L6-v2  ",
+        )
+        kwargs = mock_download_models.call_args.kwargs
+        assert kwargs["with_granite_docling_v2_500m"] is True
+        assert kwargs["with_granite_docling_v2_2b"] is True
+        assert kwargs["with_form_field_classifier"] is True
+        assert kwargs["with_granite_chart_extraction_v3_3"] is True
+
+        mock_download_tokenizer.assert_called_once_with(
+            repo_id="sentence-transformers/all-MiniLM-L6-v2",
+            output_dir=out_dir.resolve(),
+        )
+
+
+@patch("docling_core.transforms.chunker.tokenizer.huggingface.download_tokenizer")
+@patch("docling.utils.model_downloader.download_models")
+def test_download_selected_models_skips_blank_chunk_tokenizer(
+    mock_download_models,
+    mock_download_tokenizer,
+):
+    """chunk_tokenizer が未指定または空白のみの場合は download_tokenizer を呼ばないことを検証する。"""
+    mock_download_models.return_value = Path("/tmp/mock_models")
+    with tempfile.TemporaryDirectory() as tmpdir:
+        download_selected_models(
+            output_dir=Path(tmpdir),
+            selected_models=["layout"],
+            chunk_tokenizer="   ",
+        )
+        mock_download_tokenizer.assert_not_called()
+
+
 def test_parse_args_profiles():
-    for profile_name in ["standard", "full", "minimal", "ocr", "chart", "formula"]:
+    for profile_name in ["standard", "full", "minimal", "vlm", "ocr", "chart", "formula"]:
         args = parse_args(["--profile", profile_name])
         assert args.profile == profile_name
+
+
+def test_parse_args_chunk_tokenizer():
+    """--chunk-tokenizer CLI 引数が正しくパースされることを検証する。"""
+    args = parse_args(["--chunk-tokenizer", "sentence-transformers/all-MiniLM-L6-v2"])
+    assert args.chunk_tokenizer == "sentence-transformers/all-MiniLM-L6-v2"
 
 
 def test_parse_args_verify_offline():

@@ -114,6 +114,12 @@ uv run python scripts/download_models.py --all
 
 # 特定のモデルのみ指定してダウンロードする場合
 uv run python scripts/download_models.py -m layout tableformer rapidocr
+
+# VLMデフォルトモデル（Granite Docling V2 500M）をダウンロードする場合
+uv run python scripts/download_models.py --profile vlm
+
+# HybridChunker 用トークナイザも併せてキャッシュする場合（オフラインチャンク化用）
+uv run python scripts/download_models.py --chunk-tokenizer sentence-transformers/all-MiniLM-L6-v2
 ```
 
 ### 2. CLIでの利用
@@ -201,7 +207,7 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--document-timeout` | - | `120.0` | 文書単位の変換タイムアウト秒数（0以下で無効） |
 | `--cuda-flash-attention` / `--no-cuda-flash-attention` | - | `False` | CUDA FlashAttention2 の有効化/無効化 |
 | `--artifacts-path` | - | - | ローカルモデルアーティファクトディレクトリのパス |
-| `--pipeline` | - | `standard` | 変換パイプライン種別（`standard` または `vlm`） |
+| `--pipeline` | - | `standard` | 変換パイプライン種別（`standard` または `vlm`、VLMデフォルトは Granite Docling V2 500M） |
 | `--heading-hierarchy` / `--no-heading-hierarchy` | - | `True` | 見出し階層（H1〜H6）自動復元の有効化/無効化 |
 | `--char-normalization` / `--no-char-normalization` | - | `False` | PDF 文字正規化の有効化/無効化（日本語ダッシュ・マイナス保持のためデフォルト `False`） |
 | `--ocr-engine` | - | `auto` | OCR エンジン（`auto`, `rapidocr`, `easyocr`, `tesseract`, `ndlocr`） |
@@ -210,7 +216,7 @@ uv run docling_converter_cli [OPTIONS] pdf_file
 | `--table-cell-matching` / `--no-table-cell-matching` | - | `True` | テーブルセルマッチングの有効化/無効化 |
 | `--emit-chunks` / `--no-emit-chunks` | - | `False` | `HybridChunker` による構造化チャンク（`chunks.jsonl`）出力 |
 | `--chunk-max-tokens` | - | `512` | チャンク分割時の最大トークン数 |
-| `--chunk-tokenizer` | - | - | `HybridChunker` 用 HuggingFace トークナイザ名（任意） |
+| `--chunk-tokenizer` | - | - | `HybridChunker` 用 HuggingFace トークナイザ名（任意、`artifacts_path` / `DOCLING_ARTIFACTS_PATH` からのオフライン読込対応） |
 | `--math-inline-delim`| - | `auto` | インライン数式デリミタ（`auto`, `$`, `\(` 等） |
 | `--math-block-delim` | - | `auto` | ブロック数式デリミタ（`auto`, `$$`, `\[` 等） |
 | `--math-block-newline`| - | `auto` | ブロック数式内の改行制御（`auto`, `true`, `false`） |

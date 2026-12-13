@@ -950,21 +950,37 @@ class PDFConverter:
 
         chunk_tokenizer = (options.chunk_tokenizer or "").strip()
         chunk_max_tokens = options.chunk_max_tokens
+        artifacts_path = str(options.artifacts_path).strip() if options.artifacts_path else ""
 
         try:
             active_chunker: Any
-            if chunk_tokenizer or (
-                chunk_max_tokens and chunk_max_tokens > 0 and chunk_max_tokens != 512
+            if (
+                chunk_tokenizer
+                or (
+                    chunk_max_tokens
+                    and chunk_max_tokens > 0
+                    and chunk_max_tokens != 512
+                )
+                or artifacts_path
             ):
                 model_name = chunk_tokenizer or "sentence-transformers/all-MiniLM-L6-v2"
                 from docling_core.transforms.chunker.tokenizer.huggingface import (
                     HuggingFaceTokenizer,
                 )
 
-                tokenizer = HuggingFaceTokenizer.from_pretrained(
-                    model_name=model_name,
-                    max_tokens=chunk_max_tokens,
+                max_tokens = (
+                    chunk_max_tokens
+                    if (chunk_max_tokens and chunk_max_tokens > 0)
+                    else None
                 )
+                hf_kwargs: dict[str, Any] = {
+                    "model_name": model_name,
+                    "max_tokens": max_tokens,
+                }
+                if artifacts_path:
+                    hf_kwargs["artifacts_path"] = artifacts_path
+
+                tokenizer = HuggingFaceTokenizer.from_pretrained(**hf_kwargs)
                 active_chunker = HybridChunker(tokenizer=tokenizer)
             else:
                 active_chunker = HybridChunker()
